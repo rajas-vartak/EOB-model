@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Professional Aerodynamic Simulation</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/addons/p5.sound.min.js"></script>
+  <script src="sketch.js"></script>
+</head>
+<style>
+  body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: #1c1c1c;
+  color: #f5f5f5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  padding: 20px;
+}
+
+h1 {
+  color: #4a90e2;
+  font-weight: 300;
+  margin-bottom: 5px;
+}
+
+#mode-buttons {
+  display: flex;
+  gap: 15px;
+  margin: 15px 0;
+}
+
+.mode-btn {
+  font-size: 1em;
+  padding: 10px 20px;
+  border: 2px solid #888;
+  border-radius: 10px;
+  background: transparent;
+  color: #ddd;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.mode-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.mode-btn.active {
+  border-color: #4be071;
+  color: #4be071;
+}
+
+#canvas-holder {
+  box-shadow: 0 0 40px rgba(0,0,0,0.6);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+#controls {
+  margin-top: 20px;
+  display: flex;
+  gap: 30px;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 12px 20px;
+  border-radius: 10px;
+  backdrop-filter: blur(8px);
+}
+
+.control label {
+  margin-right: 10px;
+}
+
+.control input {
+  vertical-align: middle;
+}
+
+#audio-prompt {
+  color: #888;
+  font-size: 0.9em;
+  margin-top: 15px;
+}
+
+</style><body>
+  <h1>Professional Wind Tunnel</h1>
+  <p>Simulating Bio-Inspired Aerodynamic Systems</p>
+
+  <div id="mode-buttons">
+    <button class="mode-btn active" data-mode="standard">Standard</button>
+    <button class="mode-btn" data-mode="owl">Owl Feather</button>
+    <button class="mode-btn" data-mode="shark">Shark Skin</button>
+    <button class="mode-btn" data-mode="combined">Combined</button>
+  </div>
+
+  <div id="canvas-holder"></div>
+
+  <div id="controls">
+    <div class="control">
+      <label for="windSpeed">Wind Speed:</label>
+      <input type="range" id="windSpeed" min="5" max="30" value="15" />
+      <span id="windSpeedVal">15</span>
+    </div>
+    <div class="control">
+      <label for="turbulence">Turbulence:</label>
+      <input type="range" id="turbulence" min="0.1" max="2" step="0.1" value="1" />
+      <span id="turbulenceVal">1.0</span>
+    </div>
+  </div>
+
+  <p id="audio-prompt">Click the simulation to start audio.</p>
+</body>
+<script>
+  let particles = [];
+let numParticles = 400;
+let carX = 400, carY = 300;
+let currentMode = 'standard';
+let whiteNoise, audioStarted = false;
+let currentAmp = 0, targetAmp = 0;
+let fanAngle = 0;
+
+let windSpeedSlider, turbulenceSlider;
+
+function setup() {
+  let canvas = createCanvas(1000, 500);
+  canvas.parent('canvas-holder');
+
+  for (let i = 0; i < numParticles; i++) particles.push(new Particle());
+
+  whiteNoise = new p5.Noise('white');
+  whiteNoise.start();
+  whiteNoise.amp(0);
+
+  windSpeedSlider = select('#windSpeed');
+  turbulenceSlider = select('#turbulence');
+
+  windSpeedSlider.input(updateSliders);
+  turbulenceSlider.input(updateSliders);
+
+  selectAll('.mode-btn').forEach(btn => {
+    btn.mousePressed(() => setMode(btn.attribute('data-mode')));
+  });
+}
+
+// --- THIS IS THE MODIFIED FUNCTION ---
+function mousePressed() {
+  // We must check if the click is INSIDE the canvas
+  if (mouseX > 0 && mouseX < width && mouseY > 0 && mouseY < height) {
+    if (!audioStarted) {
+      userStartAudio(); // This is the p5.js function to unblock audio
+      audioStarted = true;
+      select('#audio-prompt').hide();
+      
+      // Now that audio is on, set the sound for the current default mode
+      setMode(currentMode); 
+    }
+  }
+}
+// --- END OF MODIFIED FUNCTION ---
+
+function updateSliders() {
+  select('#windSpeedVal').html(windSpeedSlider.value());
+  select('#turbulenceVal').html(nf(turbulenceSlider.value(), 1, 1));
+}
+
+function draw() {
+  background(30);
+  drawTunnel();
+
+  for (let p of particles) {
+    p.update();
+    p.show();
+  }
+
+  drawCar();
+
+  currentAmp = lerp(currentAmp, targetAmp, 0.05);
+  if (audioStarted) whiteNoise.amp(currentAmp * 0.6);
+
+  drawStats();
+}
+
+function drawTunnel() {
+  fill(50);
+  noStroke();
+  rect(0, 70, width, 360);
+  stroke(80);
+  line(0, 70, width, 70);
+  line(0, 430, width, 430);
+
+  push();
+  translate(80, 250);
+  fanAngle += 0.1;
+  rotate(fanAngle);
+  stroke(150);
+  fill(100);
+  for (let i = 0; i < 8; i++) {
+    rotate(PI / 4);
+    triangle(0, -40, 0, 40, 80, 0);
+  }
+  pop();
+}
+
+function drawCar() {
+  push();
+  translate(carX, carY);
+  noStroke();
+
+  // smoother body
+  fill(200, 40, 40);
+  beginShape();
+  vertex(0, 0);
+  bezierVertex(50, -40, 200, -40, 300, -10);
+  bezierVertex(320, 10, 320, 40, 300, 50);
+  bezierVertex(150, 60, 50, 50, 0, 20);
+  endShape(CLOSE);
+
+  // interior shimmer
+  fill(255, 255, 255, 20);
+  ellipse(160, 15, 150, 50);
+
+  // windows
+  fill(160, 200, 255, 150);
+  quad(100, -20, 240, -20, 270, 0, 110, 0);
+
+  // wheels aligned properly
+  fill(20);
+  ellipse(80, 50, 60, 60);
+  ellipse(250, 50, 60, 60);
+  fill(180);
+  ellipse(80, 50, 25, 25);
+  ellipse(250, 50, 25, 25);
+
+  // Owl serrations
+  if (currentMode === 'owl' || currentMode === 'combined') {
+    fill(230);
+    for (let i = 0; i < 5; i++)
+      triangle(10 + i * 15, 0, 5 + i * 15, -8, 15 + i * 15, -8);
+  }
+
+  // Shark riblets
+  if (currentMode === 'shark' || currentMode === 'combined') {
+    stroke(255, 80);
+    for (let y = 5; y < 40; y += 4) line(100, y, 300, y);
+    noStroke();
+  }
+
+  pop();
+}
+
+function drawStats() {
+  fill(255);
+  textSize(14);
+  textAlign(LEFT);
+  text(
+    `Speed: ${windSpeedSlider.value()}   |   Turbulence: ${nf(
+      turbulenceSlider.value(),
+      1,
+      1
+    )}   |   Mode: ${currentMode.toUpperCase()}`,
+    20,
+    480
+  );
+}
+
+function setMode(mode) {
+  currentMode = mode;
+  selectAll('.mode-btn').forEach(btn => btn.removeClass('active'));
+  select(`.mode-btn[data-mode=${mode}]`).addClass('active');
+
+  if (!audioStarted) return; // Don't change amp if audio hasn't been started
+
+  switch (mode) {
+    case 'standard':
+      targetAmp = 0.5; // Harsh sound
+      break;
+    case 'owl':
+      targetAmp = 0.1; // Soft sound
+      break;
+    case 'shark':
+      targetAmp = 0.5; // Harsh sound
+      break;
+    case 'combined':
+      targetAmp = 0.1; // Soft sound
+      break;
+  }
+}
+
+// PARTICLE SYSTEM
+class Particle {
+  constructor() {
+    this.reset();
+  }
+  reset() {
+    this.pos = createVector(random(100), random(80, 420));
+    this.vel = createVector(random(5, 10), 0);
+    this.prev = this.pos.copy();
+  }
+  update() {
+    let wind = float(windSpeedSlider.value());
+    let turb = float(turbulenceSlider.value());
+    this.prev = this.pos.copy();
+    this.pos.x += this.vel.x * (wind / 15);
+    let chaos = 1.0;
+
+    if (currentMode === 'standard') chaos = 2.0;
+    if (currentMode === 'owl') chaos = 1.0;
+    if (currentMode === 'shark') chaos = 0.7;
+    if (currentMode === 'combined') chaos = 0.4;
+
+    // bounce off car with mode-dependent smoothness
+    if (
+      this.pos.x > carX + 20 &&
+      this.pos.x < carX + 320 &&
+      this.pos.y > carY - 40 &&
+      this.pos.y < carY + 60
+    ) {
+      if (currentMode === 'standard') this.pos.y += random(-20, 20);
+      else this.pos.y += random(-5, 5);
+    }
+
+    // disperse turbulence AFTER car
+    if (this.pos.x > carX + 320) {
+      this.pos.y += noise(this.pos.x * 0.02, this.pos.y * 0.02) * turb * chaos * 4 - chaos;
+    }
+
+    if (this.pos.x > width || this.pos.y < 70 || this.pos.y > 430) this.reset();
+  }
+
+  show() {
+    stroke(200, 230, 255, 100);
+    strokeWeight(1);
+    line(this.prev.x, this.prev.y, this.pos.x, this.pos.y);
+  }
+}
+</script>
+</html>
